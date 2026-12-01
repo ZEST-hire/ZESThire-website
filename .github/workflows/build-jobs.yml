@@ -13,6 +13,8 @@ on:
       - "tools/build_jobs.py"
       - ".github/workflows/build-jobs.yml"
       - "jobs.html"
+      - "jobs/details/**"
+      - "jobs/redirects.json"
 
 permissions:
   contents: write

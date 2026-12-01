@@ -94,12 +94,37 @@ def load_jobs(rows, today):
         jid = g('Job ID') or f'job-{i}'
         loc = g('Location')
         locality, _, region = loc.rpartition(',')
-        locality, region = (locality or loc).strip(), region.strip().upper()
+        locality, region = (locality or loc).strip(), re.split(r'\s*[–—-]\s*', region.strip())[0].upper()
         slug = f"{slugify(title)}-{slugify(locality)}-{slugify(jid)}"
         jobs.append(dict(id=jid, title=title, pillar=g('Pillar'), location=loc, locality=locality,
                          region=region, type=g('Type'), salary=g('Salary'), summary=g('Summary'),
                          posted=posted, closing=closing, slug=slug, url=f'/jobs/{slug}.html'))
     return jobs
+
+
+def details_html(job_id):
+    """Optional extra detail for a job, from jobs/details/<id>.md.
+    '## Heading' lines become headings, '- ' lines become bullets, other lines paragraphs."""
+    path = os.path.join(JOBS_DIR, 'details', f'{job_id}.md')
+    if not os.path.exists(path):
+        return ''
+    out, items = [], []
+    def flush():
+        if items:
+            out.append('<ul>' + ''.join(f'<li>{ESC(i)}</li>' for i in items) + '</ul>')
+            items.clear()
+    for line in open(path, encoding='utf-8').read().splitlines():
+        line = line.strip()
+        if line.startswith('- '):
+            items.append(line[2:].strip())
+            continue
+        flush()
+        if line.startswith('## '):
+            out.append(f'<h3>{ESC(line[3:].strip())}</h3>')
+        elif line:
+            out.append(f'<p>{ESC(line)}</p>')
+    flush()
+    return ''.join(out)
 
 
 def page_html(job, template):
@@ -111,7 +136,7 @@ def page_html(job, template):
     bonus = re.search(r'\$[\d,]+\s*sign-(?:on|up) bonus', job['salary'], re.I)
     region_name = STATES.get(job['region'], job['region'])
     description_html = (
-        f"<p>{ESC(job['summary'])}</p>"
+        f"<p>{ESC(job['summary'])}</p>" + details_html(job['id']) +
         f"<p><strong>Location:</strong> {ESC(job['location'])}<br><strong>Job type:</strong> {ESC(job['type'])}"
         f"<br><strong>Pay:</strong> {ESC(job['salary'])}</p>"
         "<p>ZEST Hire is recruiting for this role on behalf of our client. We place electricians, technicians and "
@@ -192,6 +217,7 @@ def page_html(job, template):
     <article class="prose">
       <h2>About the role</h2>
       <p>{ESC(job['summary'])}</p>
+      {details_html(job['id'])}
       <h2>The details</h2>
       <ul>
         <li><strong>Location:</strong> {ESC(job['location'])}</li>
@@ -294,6 +320,19 @@ def main():
         p = os.path.join(JOBS_DIR, name)
         if not os.path.exists(p) or open(p, encoding='utf-8').read() != out:
             open(p, 'w', encoding='utf-8').write(out)
+    redirects_path = os.path.join(JOBS_DIR, 'redirects.json')
+    redirects = json.load(open(redirects_path)) if os.path.exists(redirects_path) else {}
+    live = {j['id']: j['url'] for j in jobs}
+    for old, jid in redirects.items():
+        target = live.get(jid, '/jobs.html')
+        if old in keep:
+            continue
+        keep.add(old)
+        open(os.path.join(JOBS_DIR, old), 'w', encoding='utf-8').write(
+            f'<!DOCTYPE html><html lang="en-AU"><head><meta charset="utf-8"><title>Moved</title>'
+            f'<link rel="canonical" href="{SITE}{target}"><meta name="robots" content="noindex">'
+            f'<meta http-equiv="refresh" content="0; url={target}"></head>'
+            f'<body><p>This job has moved: <a href="{target}">view it here</a>.</p></body></html>')
     for f in os.listdir(JOBS_DIR):
         if f.endswith('.html') and f not in keep:
             os.remove(os.path.join(JOBS_DIR, f))
