@@ -239,6 +239,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       // Google Analytics: count this as a lead (no personal details are sent)
       try { if (typeof gtag === 'function') gtag('event', 'generate_lead', { lead_type: kind, page_path: location.pathname, job_title: kind === 'application' ? (data.job_title || '') : undefined }); } catch (e) {}
+      // Google Ads conversion: client enquiries only (the ads target businesses that are hiring)
+      try { if (kind === 'employer' && typeof gtag === 'function') gtag('event', 'conversion', { send_to: 'AW-18606566074/AGvtCPubg8MdELrVpqhF', value: 1.0, currency: 'AUD' }); } catch (e) {}
       if (saved) sentMark(dupKey);
       form.classList.add('hide');
       if (success) {
