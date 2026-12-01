@@ -110,6 +110,37 @@ document.addEventListener('DOMContentLoaded', () => {
     window.location.href = `mailto:${LEADS.inbox}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
 
+  // Per-job screening questions (from /jobs/questions.json), added above "Anything else?".
+  let zestQuestions = null;
+  const zestQReady = fetch('/jobs/questions.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(q => (zestQuestions = q));
+  const renderQuestions = (form, jobId) => {
+    form.querySelectorAll('.screening-q').forEach(el => el.remove());
+    const qs = (zestQuestions || {})[jobId] || [];
+    const msg = form.querySelector('textarea[name="message"]');
+    const anchor = msg ? msg.closest('.field') : form.querySelector('button[type="submit"]');
+    qs.forEach((q, i) => {
+      const wrap = document.createElement('div'); wrap.className = 'field screening-q';
+      const id = `sq-${jobId}-${i}`;
+      const lab = document.createElement('label'); lab.htmlFor = id; lab.textContent = q.label; wrap.appendChild(lab);
+      let input;
+      if (q.options) {
+        input = document.createElement('select');
+        const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'Choose one…'; input.appendChild(ph);
+        q.options.forEach(o => { const op = document.createElement('option'); op.value = o; op.textContent = o; input.appendChild(op); });
+      } else {
+        input = document.createElement('input'); input.type = 'text'; if (q.placeholder) input.placeholder = q.placeholder;
+      }
+      input.id = id; input.name = 'q::' + q.label; if (q.required) input.required = true;
+      wrap.appendChild(input);
+      anchor.insertAdjacentElement('beforebegin', wrap);
+    });
+  };
+  window.zestRenderQuestions = (form, jobId) => zestQReady.then(() => renderQuestions(form, jobId));
+  document.querySelectorAll('form.lead-form[data-kind="application"]').forEach(f => {
+    const jid = f.querySelector('input[name="job_id"]');
+    if (jid && jid.value) window.zestRenderQuestions(f, jid.value);
+  });
+
   // Remember what this browser has already submitted (24h), so people who
   // aren't sure their application went through don't send it again.
   const SENT_KEY = 'zest_sent_v1';
@@ -125,6 +156,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = Object.fromEntries(new FormData(form).entries());
       if (data.website) { form.classList.add('hide'); const sc = form.closest('.signup-card'); const ok = sc && sc.querySelector('.form-success'); if (ok) ok.classList.add('show'); return; } // spam bot filled the hidden field
       delete data.website;
+      const qa = Object.keys(data).filter(k => k.startsWith('q::'));
+      if (qa.length) {
+        const lines = qa.map(k => `${k.slice(3)}: ${data[k]}`).join('\n');
+        qa.forEach(k => delete data[k]);
+        data.message = `Screening answers:\n${lines}` + (data.message ? `\n\n${data.message}` : '');
+      }
       const btn = form.querySelector('button[type="submit"]');
       const card = form.closest('.signup-card');
       const success = card && card.querySelector('.form-success');
@@ -294,6 +331,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (window.zestAppliedJob(d.id)) { const n = document.createElement('p'); n.className = 'applied-note'; n.textContent = "✅ You've already applied for this role from this device. No need to apply again unless something has changed."; form.insertAdjacentElement('beforebegin', n); }
       const err = form.querySelector('.form-error'); if (err) err.remove();
       form.job_id.value = d.id || ''; form.job_title.value = d.title || ''; form.job_location.value = d.location || '';
+      if (window.zestRenderQuestions) window.zestRenderQuestions(form, d.id || '');
       const drop = form.querySelector('.file-drop'); drop.classList.remove('has-file');
       drop.querySelector('.file-drop-text').innerHTML = '<strong>Choose a file</strong> or drag it here';
       document.getElementById('apply-role').innerHTML = `<strong>${attr(d.title)}</strong><span>${[d.location, d.type, d.salary].filter(Boolean).map(attr).join(' · ')}</span>`;

@@ -1,0 +1,8 @@
+{
+ "nsw-020": [
+  {"label": "Electrical licence", "options": ["Full licence – NSW", "Full licence – another state", "Restricted licence / apprentice", "No licence"], "required": true},
+  {"label": "Your UPS experience", "options": ["Lots – installing and maintaining", "Some – mostly installing", "Some – mostly maintaining / servicing", "None yet"], "required": true},
+  {"label": "Any DC experience? (battery strings, rectifiers, solar or battery storage)", "options": ["Yes, plenty", "A little", "Not yet"], "required": true},
+  {"label": "Earliest start date", "placeholder": "e.g. 5 January", "required": true}
+ ]
+}
