@@ -632,3 +632,4 @@ body.modal-open{ overflow:hidden; }
 .job-apply-card input[type="file"]{ width:100%; padding:12px; border:1px dashed var(--line); border-radius:12px; background:var(--paper); }
 .job-title a{ color:inherit; text-decoration:none; }
 .job-title a:hover{ color:var(--orange-dark); text-decoration:underline; }
+.applied-note{ background:#EAF7D9; border:1px solid #B9E28A; color:#2F4A12; border-radius:12px; padding:10px 14px; font-size:.92rem; margin:0 0 14px; }

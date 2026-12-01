@@ -110,6 +110,14 @@ document.addEventListener('DOMContentLoaded', () => {
     window.location.href = `mailto:${LEADS.inbox}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
 
+  // Remember what this browser has already submitted (24h), so people who
+  // aren't sure their application went through don't send it again.
+  const SENT_KEY = 'zest_sent_v1';
+  const sentLoad = () => { try { const m = JSON.parse(localStorage.getItem(SENT_KEY) || '{}'); const now = Date.now(); Object.keys(m).forEach(k => { if (now - m[k] > 864e5) delete m[k]; }); return m; } catch (e) { return {}; } };
+  const sentKey = (kind, email, jobId) => [kind, String(email || '').trim().toLowerCase(), jobId || ''].join('|');
+  const sentMark = (k) => { try { const m = sentLoad(); m[k] = Date.now(); localStorage.setItem(SENT_KEY, JSON.stringify(m)); } catch (e) {} };
+  window.zestAppliedJob = (jobId) => { const m = sentLoad(); return Object.keys(m).some(k => k.startsWith('application|') && k.endsWith('|' + jobId)); };
+
   document.querySelectorAll('form.lead-form').forEach(form => {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -127,6 +135,21 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!f) { showErr('Please attach your CV.'); return; }
         if (f.size > 5 * 1024 * 1024) { showErr('That file is over 5 MB. Please upload a smaller PDF or Word file.'); return; }
         if (!/\.(pdf|docx?)$/i.test(f.name)) { showErr('Please upload your CV as a PDF or Word document.'); return; }
+      }
+
+      const dupKey = sentKey(kind, data.email, data.job_id);
+      if (sentLoad()[dupKey]) {
+        form.classList.add('hide');
+        if (success) {
+          const h = success.querySelector('h3'); const p = success.querySelector('p');
+          if (h) h.textContent = "You're all set!";
+          if (p) p.textContent = kind === 'application'
+            ? "We already have your application for this role, so there's no need to send it again. A ZEST recruiter will be in touch soon."
+            : "We already have your details, so there's no need to send them again. A ZEST recruiter will be in touch soon.";
+          success.classList.add('show');
+          try { success.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e2) {}
+        }
+        return;
       }
 
       let saved = false;
@@ -179,8 +202,12 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       // Google Analytics: count this as a lead (no personal details are sent)
       try { if (typeof gtag === 'function') gtag('event', 'generate_lead', { lead_type: kind, page_path: location.pathname, job_title: kind === 'application' ? (data.job_title || '') : undefined }); } catch (e) {}
+      if (saved) sentMark(dupKey);
       form.classList.add('hide');
-      if (success) success.classList.add('show');
+      if (success) {
+        success.classList.add('show');
+        try { success.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e2) {}
+      }
     });
   });
 
@@ -260,7 +287,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const form = modal.querySelector('form');
       const d = btn.dataset;
       form.reset(); form.classList.remove('hide');
-      modal.querySelector('.form-success').classList.remove('show');
+      const okBox = modal.querySelector('.form-success'); okBox.classList.remove('show');
+      if (!okBox.dataset.h) { okBox.dataset.h = okBox.querySelector('h3').textContent; okBox.dataset.p = okBox.querySelector('p').textContent; }
+      okBox.querySelector('h3').textContent = okBox.dataset.h; okBox.querySelector('p').textContent = okBox.dataset.p;
+      const note = modal.querySelector('.applied-note'); if (note) note.remove();
+      if (window.zestAppliedJob(d.id)) { const n = document.createElement('p'); n.className = 'applied-note'; n.textContent = "✅ You've already applied for this role from this device. No need to apply again unless something has changed."; form.insertAdjacentElement('beforebegin', n); }
       const err = form.querySelector('.form-error'); if (err) err.remove();
       form.job_id.value = d.id || ''; form.job_title.value = d.title || ''; form.job_location.value = d.location || '';
       const drop = form.querySelector('.file-drop'); drop.classList.remove('has-file');
